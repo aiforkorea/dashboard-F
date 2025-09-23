@@ -22,7 +22,7 @@ from apps.decorators import admin_required, expert_required
 from apps.config import Config
 
 #from apps import dashboard
-from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_curve, auc, precision_recall_curve
+from sklearn.metrics import accuracy_score, confusion_matrix, precision_score, recall_score, f1_score, roc_curve, auc, precision_recall_curve
 from . import dashboard # 순환 참조가 발생하지 않는다면 이렇게 사용
 
 #MODEL_PATH = os.path.join(os.path.dirname(__file__), 'model.pkl')
@@ -46,7 +46,7 @@ def model_performance():
     results = IrisResult.query.filter_by(confirm=True).filter_by(is_deleted=False).all()
 
     if not results:
-        return jsonify({'metrics': {}, 'roc_pr_data': {}})
+        return jsonify({'metrics': {}, 'roc_pr_data': {}, 'confusion_matrix': []})
 
     true_labels = [r.confirmed_class for r in results]
     predicted_labels = [r.predicted_class for r in results]
@@ -60,6 +60,10 @@ def model_performance():
     precision = precision_score(true_labels_int, predicted_labels_int, average='weighted', zero_division=0)
     recall = recall_score(true_labels_int, predicted_labels_int, average='weighted', zero_division=0)
     f1 = f1_score(true_labels_int, predicted_labels_int, average='weighted', zero_division=0)
+    
+    # ✨ 혼동 행렬 계산
+    cm = confusion_matrix(true_labels_int, predicted_labels_int, labels=range(len(target_names)))
+    cm_list = cm.tolist() # JSON 직렬화를 위해 리스트로 변환
 
     # ROC/PR Curve 데이터 (다중 클래스)
     try:
@@ -144,7 +148,11 @@ def model_performance():
     return jsonify({
         'metrics': metrics,
         'roc_data': roc_data,
-        'pr_data': pr_data
+        'pr_data': pr_data,
+        'confusion_matrix': {
+            'matrix': cm_list,
+            'labels': target_names
+        }
     })
 # 데이터 드리프트 감지 및 시각화 API
 @dashboard.route('/api/data_drift')

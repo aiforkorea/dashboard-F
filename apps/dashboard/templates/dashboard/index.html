@@ -68,6 +68,9 @@
                         <li class="nav-item">
                             <a class="nav-link" id="pr-tab" data-toggle="tab" href="#pr" role="tab" aria-controls="pr" aria-selected="false">PR Curve</a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link" id="cm-tab" data-toggle="tab" href="#cm" role="tab" aria-controls="cm" aria-selected="false">Confusion Matrix</a>
+                        </li>
                     </ul>
                     <div class="tab-content" id="performanceTabContent">
                         <div class="tab-pane fade show active" id="roc" role="tabpanel" aria-labelledby="roc-tab">
@@ -75,6 +78,9 @@
                         </div>
                         <div class="tab-pane fade" id="pr" role="tabpanel" aria-labelledby="pr-tab">
                             <canvas id="prChart" class="mt-3"></canvas>
+                        </div>
+                        <div class="tab-pane fade" id="cm" role="tabpanel" aria-labelledby="cm-tab">
+                            <div id="confusion_matrix_container" class="mt-3"></div>
                         </div>
                     </div>
                 </div>
@@ -187,6 +193,44 @@
                         scales: { x: { type: 'linear', position: 'bottom', title: { display: true, text: 'Recall' } }, y: { title: { display: true, text: 'Precision' } } }
                     }
                 });
+
+                // ✨ 혼동 행렬 테이블 생성
+                const cmData = data.confusion_matrix;
+                if (cmData && cmData.matrix.length > 0) {
+                    const cmContainer = document.getElementById('confusion_matrix_container');
+                    const table = document.createElement('table');
+                    table.className = 'table table-bordered text-center';
+                    
+                    const thead = table.createTHead();
+                    const headerRow = thead.insertRow();
+                    headerRow.innerHTML = '<th></th>'; // 빈 좌측 상단 셀
+                    cmData.labels.forEach(label => {
+                        const th = document.createElement('th');
+                        th.innerText = `예측: ${label}`;
+                        headerRow.appendChild(th);
+                    });
+                    
+                    const tbody = table.createTBody();
+                    cmData.matrix.forEach((row, i) => {
+                        const tr = tbody.insertRow();
+                        const rowHeader = document.createElement('th');
+                        rowHeader.innerText = `실제: ${cmData.labels[i]}`;
+                        tr.appendChild(rowHeader);
+                        row.forEach((cell, j) => {
+                            const td = document.createElement('td');
+                            td.innerText = cell;
+                            if (i === j) {
+                                td.classList.add('table-success'); // 정답인 경우 배경색
+                            } else {
+                                td.classList.add('table-danger'); // 오답인 경우 배경색
+                            }
+                            tr.appendChild(td);
+                        });
+                    });
+                    
+                    cmContainer.innerHTML = '';
+                    cmContainer.appendChild(table);
+                }
 
             } catch (error) {
                 console.error("Error fetching performance data:", error);
