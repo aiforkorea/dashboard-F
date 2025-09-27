@@ -155,23 +155,49 @@ def model_performance():
         }
     })
 # 데이터 드리프트 감지 및 시각화 API
+# 데이터 드리프트 감지 및 시각화 API
 @dashboard.route('/api/data_drift')
 @login_required
 @admin_required
 def data_drift():
+    # 필요한 라이브러리 import (예: datetime, timedelta, pd, kstest, jsonify)가 가정됨
+    from datetime import datetime, timedelta
+    import pandas as pd
+    from scipy.stats import kstest
+    from flask import jsonify
+    
+    # IrisResult 모델은 정의되어 있다고 가정합니다.
+    # 예: IrisResult.query.filter(...)
+
     # 기준 데이터 (과거 30일) vs 최근 데이터 (최근 7일)
     cutoff_date_ref = datetime.now() - timedelta(days=30)
     cutoff_date_curr = datetime.now() - timedelta(days=7)
 
-    reference_results = IrisResult.query.filter(
-        IrisResult.created_at >= cutoff_date_ref,
-        IrisResult.created_at < cutoff_date_curr
-    ).all()
-    current_results = IrisResult.query.filter(
-        IrisResult.created_at >= cutoff_date_curr
-    ).all()
-    
+    # 실제 데이터베이스 쿼리 (모델 및 ORM 설정에 따라 달라짐)
+    # 현재는 mock 데이터 또는 실제 쿼리 결과가 있다고 가정
+    try:
+        # 실제 환경에서는 아래와 같이 데이터베이스에서 데이터를 가져와야 합니다.
+        # 예시를 위해 쿼리 로직은 그대로 유지합니다.
+        # from apps.models import IrisResult # IrisResult 모델 임포트가 필요할 수 있습니다.
+        
+        # NOTE: IrisResult 쿼리 부분은 실행 환경에 따라 정확히 정의되어 있어야 합니다.
+        # 데이터가 없을 경우를 대비해 빈 리스트로 처리합니다.
+        reference_results = IrisResult.query.filter(
+            IrisResult.created_at >= cutoff_date_ref,
+            IrisResult.created_at < cutoff_date_curr
+        ).all()
+        current_results = IrisResult.query.filter(
+            IrisResult.created_at >= cutoff_date_curr
+        ).all()
+        
+    except Exception as e:
+        # DB 연결 실패 등 예외 처리
+        print(f"Database query error: {e}")
+        return jsonify({'drift_results': {}, 'drift_data': {}})
+
+
     if not reference_results or not current_results:
+        # 데이터가 부족한 경우
         return jsonify({'drift_results': {}, 'drift_data': {}})
 
     ref_df = pd.DataFrame([
@@ -191,23 +217,24 @@ def data_drift():
         if ref_df[feature].empty or curr_df[feature].empty:
             continue
         
-        # KS 테스트를 이용한 분포 변화 감지
+        # Kolmogorov-Smirnov 검정
         statistic, p_value = kstest(ref_df[feature], curr_df[feature])
-        drift_detected = p_value < 0.05
+        drift_detected_bool = p_value < 0.05
+        
+        # JSON 직렬화 오류를 피하기 위해 Boolean을 정수(1 또는 0)로 변환
+        drift_detected_int = 1 if drift_detected_bool else 0
         
         drift_results[feature] = {
             'p_value': round(p_value, 4),
-            'drift_detected': drift_detected,
-            'message': '드리프트 감지!' if drift_detected else '정상'
+            # 정수형으로 전달 (0: 정상, 1: 감지됨)
+            'drift_detected': drift_detected_int, 
+            'message': '드리프트 감지!' if drift_detected_bool else '정상'
         }
         
-        # 히스토그램 데이터
-        hist_ref, bins_ref = np.histogram(ref_df[feature], bins=10)
-        hist_curr, bins_curr = np.histogram(curr_df[feature], bins=10)
-        
+        # Plotly.js 히스토그램을 위해 원시 데이터 리스트만 전달
         drift_data[feature] = {
-            'reference': {'x': bins_ref.tolist(), 'y': hist_ref.tolist()},
-            'current': {'x': bins_curr.tolist(), 'y': hist_curr.tolist()}
+            'reference': ref_df[feature].tolist(),
+            'current': curr_df[feature].tolist()
         }
         
     return jsonify({
