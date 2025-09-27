@@ -16,8 +16,8 @@ PREDICTION_CSV_PATH = os.path.join(CURRENT_DIR, 'prediction_results.txt')
 IRIS_CSV_PATH = os.path.join(CURRENT_DIR, 'iris_results.txt')
 
 # 설정 상수
-NUM_DAYS = 1 # 60
-ITEMS_PER_CLASS_PER_DAY = 2 #10
+NUM_DAYS = 60 # 1
+ITEMS_PER_CLASS_PER_DAY = 10 # 2
 SERVICE_ID = 1
 API_KEY_ID = 1
 MODEL_VERSION = '1.0'
