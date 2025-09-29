@@ -111,7 +111,7 @@ def create_users_data():
 
 def generate_csv_data():
     """IRIS 예측 결과 및 상세 데이터를 CSV 파일 형태로 생성합니다."""
-    # 기존 파일 삭제
+    # 기존 파일 삭제 로직 (생략)
     if os.path.exists(PREDICTION_CSV_PATH):
         os.remove(PREDICTION_CSV_PATH)
         print(f"기존 파일 삭제: {PREDICTION_CSV_PATH}")
@@ -119,7 +119,7 @@ def generate_csv_data():
         os.remove(IRIS_CSV_PATH)
         print(f"기존 파일 삭제: {IRIS_CSV_PATH}")
 
-    # CSV 파일 헤더 정의
+    # CSV 파일 헤더 정의 (생략)
     prediction_header = [
         "id", "user_id", "service_id", "api_key_id", "predicted_class", "is_deleted",
         "model_version", "confirmed_class", "confirm", "created_at", "confirmed_at", "type"
@@ -133,18 +133,28 @@ def generate_csv_data():
     current_id = 1
     start_date = datetime.now() - timedelta(days=NUM_DAYS)
 
-    print(f"--- {NUM_DAYS}일간의 가상 데이터 생성 시작 ---")
+    # 항목 수의 최소/최대 범위 계산
+    base_items = ITEMS_PER_CLASS_PER_DAY  # 10
+    # 수정된 부분: 최소 80%, 최대 120% 계산
+    min_items = max(1, int(base_items * 0.80)) # 최소 1개 보장
+    max_items = int(base_items * 1.20)
+    # 현재 설정(ITEMS_PER_CLASS_PER_DAY=10)의 경우, min_items = 9, max_items = 11
+
+    print(f"--- {NUM_DAYS}일간의 가상 데이터 생성 시작 (일일 항목 수: {min_items} ~ {max_items} 범위) ---")
 
     for day in range(NUM_DAYS):
         current_date = start_date + timedelta(days=day)
         
         for user_id in USER_IDS:
             for iris_class in IRIS_CLASSES:
-                for item in range(ITEMS_PER_CLASS_PER_DAY):
+                # 최소 80%에서 최대 120% 사이에서 랜덤하게 항목 수를 결정
+                items_to_generate = random.randint(min_items, max_items)
+                
+                for item in range(items_to_generate):
                     # 1. PredictionResult 데이터 생성
                     created_at = current_date + timedelta(hours=random.randint(9, 17), minutes=random.randint(0, 59), seconds=random.randint(0, 59))
                     
-                    # confirmed_class 및 confirm 설정
+                    # confirmed_class 및 confirm 설정 (생략)
                     confirmed_class = None
                     confirm = 0
                     if random.random() < CONFIRM_RATE:
@@ -152,7 +162,6 @@ def generate_csv_data():
                         confirm = 1
                         confirmed_at = created_at + timedelta(seconds=random.randint(10, 3600))
                     else:
-                        # 15%는 랜덤 클래스 (predicted_class와 다르게)
                         other_classes = [c for c in IRIS_CLASSES if c != iris_class]
                         confirmed_class = random.choice(other_classes)
                         confirm = 1
@@ -192,7 +201,7 @@ def generate_csv_data():
     print(f"총 {current_id - 1}개의 레코드 생성 완료.")
     print("---------------------------------------")
 
-    # CSV 파일에 쓰기
+    # CSV 파일에 쓰기 로직
     with open(PREDICTION_CSV_PATH, 'w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
         writer.writerow(prediction_header)

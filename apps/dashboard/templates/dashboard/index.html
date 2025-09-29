@@ -142,11 +142,37 @@
 
             <div class="tab-pane fade" id="data" role="tabpanel" aria-labelledby="data-tab">
                 <h5 class="card-title text-warning">데이터 드리프트 감지</h5>
-                <div id="drift_status" class="mb-3"></div>
-                <div id="drift_chart_container" class="row row-cols-1 row-cols-md-2 row-cols-lg-2 g-4">
-                    </div>
-            </div>
+                <div id="drift_status" class="mb-3">
+                    <div class="alert alert-info py-1"><strong>데이터 드리프트 상태를 로드 중...</strong></div>
+                </div>
 
+                <h6 class="mt-4">특성별 드리프트 상세</h6>
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover feature-table">
+                        <thead>
+                            <tr>
+                                <th>특성 이름</th>
+                                <th>p-value (드리프트 지표)</th>
+                                <th>상태</th>
+                                <th>메시지</th>
+                                <th>분포</th>
+                            </tr>
+                        </thead>
+                        <tbody id="drift_feature_tbody">
+                            </tbody>
+                    </table>
+                </div>
+
+                <hr>
+                <h5 id="current-drift-plot-title" class="selected-feature-plot-title mt-4">분포 플롯을 보려면 특성을 선택하세요.</h5>
+                <div class="card shadow-sm mt-3">
+                    <div class="card-body p-2">
+                        <div id="drift_chart_container" style="height: 400px; width: 100%;">
+                            <p class="text-muted text-center pt-5" id="plot-message">특성 옆의 '분포 보기'를 클릭하여 분포 차트를 확인하세요.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <div class="tab-pane fade" id="deployment" role="tabpanel" aria-labelledby="deployment-tab">
                 <h5 class="card-title text-success">모델 재학습 & 배포 관리</h5>
                 <p>모델 성능 저하 및 신규 데이터 유입 시 재학습/배포/롤백을 직접 트리거합니다.</p>
@@ -308,6 +334,47 @@
                 document.getElementById('performance_metrics').innerHTML = `<p class="text-danger">모델 성능 데이터를 불러오지 못했습니다.</p>`;
             }
         }
+        
+        // 새로운: 개별 특성의 분포 플롯을 그리는 함수
+        function showDriftPlot(featureName, featureData) {
+            const plotContainer = document.getElementById('drift_chart_container');
+            const plotTitle = document.getElementById('current-drift-plot-title');
+            const plotMessage = document.getElementById('plot-message');
+
+            // 이전 차트 삭제
+            Plotly.purge(plotContainer.id); 
+            plotMessage.style.display = 'none';
+
+            plotTitle.textContent = `📊 ${featureName} 분포 비교`;
+
+            const traceRef = { 
+                x: featureData.reference, 
+                name: '기준 데이터 (과거)', 
+                type: 'histogram', 
+                opacity: 0.6, 
+                marker: { color: 'rgba(54, 162, 235, 1)' } // 파란색
+            };
+            const traceCurr = { 
+                x: featureData.current, 
+                name: '최근 데이터 (현재)', 
+                type: 'histogram', 
+                opacity: 0.6, 
+                marker: { color: 'rgba(255, 99, 132, 1)' } // 빨간색
+            };
+
+            const layout = { 
+                barmode: 'overlay', 
+                title: `<b>${featureName}</b> 분포 변화`, 
+                xaxis: { title: featureName, automargin: true }, 
+                yaxis: { title: '빈도', automargin: true }, 
+                margin: { t: 50, r: 10, b: 50, l: 40 }, 
+                responsive: true 
+            };
+            
+            // 차트 생성
+            Plotly.newPlot(plotContainer.id, [traceRef, traceCurr], layout, {responsive: true});
+        }
+        window.showDriftPlot = showDriftPlot; // 전역 스코프에 노출
 
         // --- 2. 데이터 드리프트 시각화 (Data 탭) ---
         async function fetchDataDriftData() {
@@ -317,55 +384,70 @@
                 const data = await response.json();
                 
                 const driftStatus = document.getElementById('drift_status');
-                const driftChartContainer = document.getElementById('drift_chart_container');
-                driftChartContainer.innerHTML = '';
+                const driftTbody = document.getElementById('drift_feature_tbody');
+                const plotMessage = document.getElementById('plot-message');
+
+                driftTbody.innerHTML = ''; // 기존 테이블 내용 초기화
                 driftStatus.innerHTML = '';
+                plotMessage.style.display = 'block'; 
                 
-                let allFine = true;
-                
+                let driftCount = 0;
+                let featuresPopulated = false;
+
                 if (Object.keys(data.drift_results).length === 0) {
-                     driftStatus.innerHTML = `<div class="alert alert-info py-1"><strong>데이터가 부족하여 드리프트를 감지할 수 없습니다.</strong></div>`;
-                     return;
+                    driftStatus.innerHTML = `<div class="alert alert-info py-1"><strong>데이터가 부족하여 드리프트를 감지할 수 없습니다.</strong></div>`;
+                    return;
                 }
 
+                // 1. 전체 요약 상태 업데이트
                 for (const feature in data.drift_results) {
-                    const result = data.drift_results[feature];
-                    const isDriftDetected = result.drift_detected === 1; 
-                    
-                    const alertClass = isDriftDetected ? 'alert-danger' : 'alert-success';
-                    const message = `<strong>${feature}:</strong> ${result.message} (p-value: ${result.p_value})`;
-                    driftStatus.innerHTML += `<div class="alert ${alertClass} py-1">${message}</div>`;
-                    
-                    if (isDriftDetected) allFine = false;
+                    if (data.drift_results[feature].drift_detected === 1) {
+                        driftCount++;
+                    }
                 }
+
+                const overallStatusMessage = driftCount > 0 
+                    ? `<div class="alert alert-danger py-1"><strong>🚨 총 ${driftCount}개의 특성에서 데이터 드리프트가 감지되었습니다. 재학습을 고려하세요.</strong></div>`
+                    : `<div class="alert alert-success py-1"><strong>✅ 모든 특성에서 데이터 드리프트가 감지되지 않았습니다.</strong></div>`;
                 
-                if (allFine && Object.keys(data.drift_results).length > 0) {
-                     const allFineMessage = `<div class="alert alert-success py-1"><strong>모든 특성에서 데이터 드리프트가 감지되지 않았습니다.</strong></div>`;
-                     driftStatus.innerHTML = allFineMessage + driftStatus.innerHTML;
+                driftStatus.innerHTML = overallStatusMessage;
+
+                // 2. 특성별 상세 테이블 채우기
+                const dataDriftData = data.drift_data; // 플롯을 위해 데이터 분리
+                
+                for (const feature in data.drift_results) {
+                    featuresPopulated = true;
+                    const result = data.drift_results[feature];
+                    const isDriftDetected = result.drift_detected === 1;
+                    const statusText = isDriftDetected ? 'Drift Detected' : 'No Drift';
+                    const statusClass = isDriftDetected ? 'text-danger' : 'text-success';
+
+                    const row = driftTbody.insertRow();
+                    // JSON.stringify 결과를 HTML 속성에 안전하게 전달하기 위해 치환
+                    const featureDataJson = JSON.stringify(dataDriftData[feature]).replace(/"/g, '&quot;');
+                    
+                    row.innerHTML = `
+                        <td>${feature}</td>
+                        <td>${result.p_value.toFixed(5)}</td>
+                        <td class="${statusClass} font-weight-bold">${statusText}</td>
+                        <td>${result.message}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary" 
+                                    onclick="window.showDriftPlot('${feature}', ${featureDataJson})">
+                                분포 보기
+                            </button>
+                        </td>
+                    `;
                 }
 
-                const features = Object.keys(data.drift_data);
-                if (features.length > 0) {
-                    features.forEach(feature => {
-                        const colDiv = document.createElement('div');
-                        colDiv.className = 'col'; 
-                        const plotDiv = document.createElement('div');
-                        plotDiv.id = `drift_chart_${feature}`;
-                        plotDiv.style.height = '400px'; 
-                        plotDiv.className = 'bg-white rounded shadow p-2'; 
-                        colDiv.appendChild(plotDiv);
-                        driftChartContainer.appendChild(colDiv);
-
-                        const traceRef = { x: data.drift_data[feature].reference, name: '기준 데이터 (과거 30일)', type: 'histogram', opacity: 0.6, marker: { color: 'rgba(54, 162, 235, 1)' } };
-                        const traceCurr = { x: data.drift_data[feature].current, name: '최근 데이터 (최근 7일)', type: 'histogram', opacity: 0.6, marker: { color: 'rgba(255, 99, 132, 1)' } };
-
-                        const layout = { barmode: 'overlay', title: `<b>${feature}</b> 분포 비교`, xaxis: { title: feature, automargin: true }, yaxis: { title: '빈도', automargin: true }, margin: { t: 30, r: 10, b: 70, l: 30 }, responsive: true };
-                        Plotly.newPlot(plotDiv.id, [traceRef, traceCurr], layout);
-                    });
+                if (!featuresPopulated) {
+                    driftTbody.innerHTML = '<tr><td colspan="5" class="text-center">분석할 특성 데이터가 없습니다.</td></tr>';
                 }
+
             } catch (error) {
                 console.error("Error fetching drift data:", error);
                 document.getElementById('drift_status').innerHTML = `<div class="alert alert-danger">데이터 드리프트 데이터를 불러오지 못했습니다. 서버 오류: ${error.message}</div>`;
+                document.getElementById('drift_feature_tbody').innerHTML = '<tr><td colspan="5" class="text-danger text-center">데이터 로드 실패</td></tr>';
             }
         }
         
@@ -400,7 +482,7 @@
                 const data = await response.json();
                 
                 const alertsContainer = document.getElementById('anomaly_alerts');
-                alertsContainer.innerHTML = '';
+                alertsContainer.innerHTML = '<h6 class="text-danger">이상 감지 알림</h6>';
                 
                 if (data.anomalies.length > 0) {
                     data.anomalies.forEach(anomaly => {
@@ -410,7 +492,7 @@
                         alertsContainer.appendChild(alert);
                     });
                 } else {
-                    alertsContainer.innerHTML = `<div class="alert alert-success py-1">이상 데이터 없음.</div>`;
+                    alertsContainer.innerHTML += `<div class="alert alert-success py-1">이상 데이터 없음.</div>`;
                 }
             } catch (error) {
                 console.error("Error fetching anomaly data:", error);
@@ -432,10 +514,7 @@
             memBar.innerText = memUsage + '%';
         }
 
-        // 초기 데이터 로딩 및 주기적 업데이트
-        // 참고: 탭 전환 시 차트가 재렌더링되지 않는 문제를 방지하기 위해, 탭 전환 이벤트를 이용해 해당 탭의 데이터만 로드 및 시각화하는 것이 이상적입니다.
-        
-        // 초기 로딩 (Overview 탭의 데이터만 로드)
+        // 초기 데이터 로딩 (Overview 탭의 데이터만 로드)
         fetchPredictionMonitorData();
         updateResourceUsage();
 
