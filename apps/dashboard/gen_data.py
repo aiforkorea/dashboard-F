@@ -144,16 +144,13 @@ def generate_csv_data():
 
     for day in range(NUM_DAYS):
         current_date = start_date + timedelta(days=day)
-        
         for user_id in USER_IDS:
             for iris_class in IRIS_CLASSES:
                 # 최소 80%에서 최대 120% 사이에서 랜덤하게 항목 수를 결정
                 items_to_generate = random.randint(min_items, max_items)
-                
                 for item in range(items_to_generate):
                     # 1. PredictionResult 데이터 생성
                     created_at = current_date + timedelta(hours=random.randint(9, 17), minutes=random.randint(0, 59), seconds=random.randint(0, 59))
-                    
                     # confirmed_class 및 confirm 설정 (생략)
                     confirmed_class = None
                     confirm = 0
@@ -166,7 +163,6 @@ def generate_csv_data():
                         confirmed_class = random.choice(other_classes)
                         confirm = 1
                         confirmed_at = created_at + timedelta(seconds=random.randint(10, 3600))
-
                     prediction_row = [
                         current_id,
                         user_id,

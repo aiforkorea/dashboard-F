@@ -155,7 +155,6 @@ def model_performance():
         }
     })
 # 데이터 드리프트 감지 및 시각화 API
-# 데이터 드리프트 감지 및 시각화 API
 @dashboard.route('/api/data_drift')
 @login_required
 @admin_required
@@ -195,11 +194,9 @@ def data_drift():
         print(f"Database query error: {e}")
         return jsonify({'drift_results': {}, 'drift_data': {}})
 
-
     if not reference_results or not current_results:
         # 데이터가 부족한 경우
         return jsonify({'drift_results': {}, 'drift_data': {}})
-
     ref_df = pd.DataFrame([
         {'sepal_length': r.sepal_length, 'sepal_width': r.sepal_width, 'petal_length': r.petal_length, 'petal_width': r.petal_width}
         for r in reference_results
@@ -208,35 +205,28 @@ def data_drift():
         {'sepal_length': r.sepal_length, 'sepal_width': r.sepal_width, 'petal_length': r.petal_length, 'petal_width': r.petal_width}
         for r in current_results
     ])
-
     drift_results = {}
     drift_data = {}
     features = ['sepal_length', 'sepal_width', 'petal_length', 'petal_width']
-
     for feature in features:
         if ref_df[feature].empty or curr_df[feature].empty:
             continue
-        
         # Kolmogorov-Smirnov 검정
         statistic, p_value = kstest(ref_df[feature], curr_df[feature])
         drift_detected_bool = p_value < 0.05
-        
         # JSON 직렬화 오류를 피하기 위해 Boolean을 정수(1 또는 0)로 변환
         drift_detected_int = 1 if drift_detected_bool else 0
-        
         drift_results[feature] = {
             'p_value': round(p_value, 4),
             # 정수형으로 전달 (0: 정상, 1: 감지됨)
             'drift_detected': drift_detected_int, 
             'message': '드리프트 감지!' if drift_detected_bool else '정상'
         }
-        
         # Plotly.js 히스토그램을 위해 원시 데이터 리스트만 전달
         drift_data[feature] = {
             'reference': ref_df[feature].tolist(),
             'current': curr_df[feature].tolist()
         }
-        
     return jsonify({
         'drift_results': drift_results,
         'drift_data': drift_data
@@ -250,7 +240,6 @@ def prediction_monitor():
     # 최근 30일간의 예측 결과 데이터
     cutoff_date = datetime.now() - timedelta(days=30)
     results = IrisResult.query.filter(IrisResult.created_at >= cutoff_date).all()
-    
     if not results:
         return jsonify({'data': {'labels': [], 'datasets': []}})
 
@@ -258,7 +247,6 @@ def prediction_monitor():
         {'date': r.created_at.date(), 'predicted_class': r.predicted_class}
         for r in results
     ])
-
     # 날짜별 예측 클래스 분포 집계
     df['count'] = 1
     pivot_df = pd.pivot_table(df, values='count', index='date', columns='predicted_class', aggfunc='sum', fill_value=0)
@@ -291,23 +279,19 @@ def prediction_monitor():
 def anomaly_detection():
     # 최근 100건의 예측 결과
     results = IrisResult.query.order_by(IrisResult.created_at.desc()).limit(100).all()
-
     if not results or len(results) < 20: # 최소 20건 이상 데이터 필요
         return jsonify({'anomalies': [], 'message': '데이터가 부족합니다.'})
-
     df = pd.DataFrame([
         {'id': r.id, 'sepal_length': r.sepal_length, 'sepal_width': r.sepal_width, 
          'petal_length': r.petal_length, 'petal_width': r.petal_width, 'predicted_class': r.predicted_class}
         for r in results
     ])
-
     # IQR (Interquartile Range) 방법을 사용한 간단한 이상치 탐지
     q1 = df[['sepal_length', 'sepal_width', 'petal_length', 'petal_width']].quantile(0.25)
     q3 = df[['sepal_length', 'sepal_width', 'petal_length', 'petal_width']].quantile(0.75)
     iqr = q3 - q1
     lower_bound = q1 - 1.5 * iqr
     upper_bound = q3 + 1.5 * iqr
-
     anomalies = []
     for index, row in df.iterrows():
         is_anomaly = False

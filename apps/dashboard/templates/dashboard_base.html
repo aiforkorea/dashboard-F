@@ -1,14 +1,10 @@
 {# apps/dashboard/templates/dashboard_base.html #}
-<!DOCTYPE html>
-<html lang="ko">
-<head>
+<!DOCTYPE html><html lang="ko"><head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Flask AI Service{% endblock %}</title>
     <link href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css" rel="stylesheet">
-    
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    
     <style>
         .dashboard-wrapper {
             display: flex;
@@ -26,7 +22,6 @@
             padding: 15px;
         }
     </style>
-    
     {% block head %}{% endblock %}
 </head>
 <body>
